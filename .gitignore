@@ -1,0 +1,16 @@
+# 上游同步时下载的临时快照（tools/sync.mjs --fetch 生成）
+_incoming/
+
+# 依赖
+node_modules/
+
+# 自定义载荷：体积大、因人而异，不入库
+payload/*.bin
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
