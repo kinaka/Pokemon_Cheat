@@ -1,0 +1,10 @@
+{
+  "overrides": {},
+  "payloadPatches": [],
+  "postPatches": [],
+  "watermark": {
+    "removeAuthor": false,
+    "removeVersion": false,
+    "authorText": ""
+  }
+}
