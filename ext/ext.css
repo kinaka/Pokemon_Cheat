@@ -163,7 +163,11 @@
     cursor: pointer;
     font-size: 12px;
     font-weight: 700;
-    white-space: nowrap;
+    /* 英文按钮文案比中文长得多，nowrap 会直接裁掉尾巴：
+     * 允许换行，但 keep-all 保证中文不会在字与字之间断开。 */
+    white-space: normal;
+    word-break: keep-all;
+    line-height: 1.35;
     transition: 150ms ease;
 }
 

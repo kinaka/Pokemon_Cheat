@@ -16,7 +16,10 @@
     const DATA = window.CHEATER_V2_DATA;
     if (!api || !DATA) return;
 
-    const VERSION = '1.1';
+    // 卡片文案全部走 js/i18n.js，语言切换时由 cheater:languagechange 重绘
+    const t = (key, values) => api.i18n.t(key, values);
+
+    const VERSION = '1.2';
     const state = {
         config: { overrides: {}, payloadPatches: [], postPatches: [], watermark: {} },
         loaded: false,
@@ -47,7 +50,7 @@
     function hexToBytes(hex) {
         const clean = String(hex).replace(/[^0-9a-fA-F]/g, '');
         if (!clean.length || clean.length % 2 !== 0) {
-            throw new Error('十六进制串长度必须为正偶数：' + hex);
+            throw new Error(t('ext.err.hexOdd', { hex }));
         }
         const out = new Uint8Array(clean.length / 2);
         for (let i = 0; i < out.length; i++) {
@@ -60,7 +63,7 @@
         if (typeof value === 'number' && Number.isFinite(value)) return value;
         const text = String(value).trim().replace(/^0x/i, '');
         const parsed = parseInt(text, 16);
-        if (!Number.isFinite(parsed)) throw new Error('地址无法解析：' + value);
+        if (!Number.isFinite(parsed)) throw new Error(t('ext.err.offsetParse', { value }));
         return parsed;
     }
 
@@ -164,8 +167,20 @@
     }
 
 
-    function note(text) {
-        state.hits.push(text);
+    /* 命中记录存成 { key, values, prefix } 而不是拼好的字符串：
+     * 已经产生的记录也要能在切换语言后重新翻译。 */
+    function note(key, values, prefix) {
+        state.hits.push({ key, values: values || null, prefix: prefix || null });
+    }
+
+    function hitText(hit) {
+        if (typeof hit === 'string') return hit;
+        return (hit.prefix ? t(hit.prefix) : '') + t(hit.key, hit.values);
+    }
+
+    /* 写进「处理信息」面板的日志是纯字符串，由原站渲染，只能生成时按当前语言取词 */
+    function extLog(logs, key, values) {
+        logs.push(t('ext.log.prefix') + t(key, values));
     }
 
     /* ---------- 作者水印 ----------
@@ -231,17 +246,17 @@
         if (authorText || removeAuthor) {
             const sig = findBytes(bytes, WM_AUTHOR);
             if (sig < 0) {
-                note('水印：载荷中未找到署名串，已跳过');
+                note('ext.wm.noAuthor');
             } else if (authorText) {
                 const { bytes: encoded, missing } = encodePokeText(authorText);
                 if (missing.length) {
-                    note(`水印：字库缺少「${missing.join('')}」，署名未替换`);
+                    note('ext.wm.authorMissing', { chars: missing.join('') });
                 } else if (encoded.length > WM_NAME_MAX) {
-                    note(`水印：署名最多 2 个汉字（当前 ${encoded.length} 字节），未替换`);
+                    note('ext.wm.authorTooLong', { bytes: encoded.length });
                 } else {
                     const start = watermarkStart(bytes, sig);
                     if (start < 0) {
-                        note('水印：署名串起始位置无法定位，未替换');
+                        note('ext.wm.authorNoStart');
                     } else {
                         bytes.set(encoded, sig);
                         bytes[sig + encoded.length] = WM_END;
@@ -249,17 +264,17 @@
                             bytes[i] = WM_SPACE;
                         }
                         changed = true;
-                        note(`水印：署名已改为「${authorText}」`);
+                        note('ext.wm.authorSet', { name: authorText });
                     }
                 }
             } else {
                 const start = watermarkStart(bytes, sig);
                 if (start < 0) {
-                    note('水印：署名串起始位置无法定位，已跳过');
+                    note('ext.wm.authorNoStart');
                 } else {
                     bytes[start] = WM_END;
                     changed = true;
-                    note('水印：已移除左上角署名');
+                    note('ext.wm.authorRemoved');
                 }
             }
         }
@@ -267,22 +282,22 @@
         if (removeVersion) {
             const sig = findBytes(bytes, WM_VERSION);
             if (sig < 0) {
-                note('水印：载荷中未找到版本串，已跳过');
+                note('ext.wm.noVersion');
             } else {
                 const start = watermarkStart(bytes, sig);
                 if (start < 0) {
-                    note('水印：版本串起始位置无法定位，已跳过');
+                    note('ext.wm.versionNoStart');
                 } else {
                     bytes[start] = WM_END;
                     changed = true;
-                    note('水印：已移除右上角版本号');
+                    note('ext.wm.versionRemoved');
                 }
             }
         }
 
         if (changed) {
             const guards = releaseCrcGuard(bytes);
-            if (guards) note(`水印：已解除 ${guards} 处校验分支（原逻辑校验失败会跳回载荷入口）`);
+            if (guards) note('ext.wm.guards', { count: guards });
         }
         return changed;
     }
@@ -338,12 +353,12 @@
                 const response = await fetch(overridePath, { cache: 'no-store' });
                 if (!response.ok) throw new Error('HTTP ' + response.status);
                 const buffer = await response.arrayBuffer();
-                if (!buffer.byteLength) throw new Error('文件为空');
+                if (!buffer.byteLength) throw new Error(t('ext.err.emptyFile'));
                 bytes = new Uint8Array(buffer);
                 touched = true;
-                note(`载荷已替换 ${overridePath}（${bytes.length} 字节）`);
+                note('ext.payload.overrideOk', { path: overridePath, bytes: bytes.length });
             } catch (error) {
-                note(`载荷替换失败 ${overridePath}：${error.message}`);
+                note('ext.payload.overrideFail', { path: overridePath, error: error.message });
             }
         }
 
@@ -353,13 +368,18 @@
                 const at = parseOffset(patch.offset);
                 const chunk = hexToBytes(patch.bytes);
                 if (at < 0 || at + chunk.length > bytes.length) {
-                    throw new Error(`越界 0x${at.toString(16)}`);
+                    throw new Error(t('ext.err.outOfRange', { offset: at.toString(16) }));
                 }
                 bytes.set(chunk, at);
                 touched = true;
-                note(`载荷补丁 @0x${at.toString(16)} 写入 ${chunk.length} 字节${patch.note ? '（' + patch.note + '）' : ''}`);
+                note(
+                    patch.note ? 'ext.payload.patchOkNote' : 'ext.payload.patchOk',
+                    patch.note
+                        ? { offset: at.toString(16), bytes: chunk.length, note: patch.note }
+                        : { offset: at.toString(16), bytes: chunk.length }
+                );
             } catch (error) {
-                note(`载荷补丁跳过：${error.message}`);
+                note('ext.payload.patchSkip', { error: error.message });
             }
         }
 
@@ -367,7 +387,10 @@
 
         if (touched) {
             data.binary = bytesToB64(bytes);
-            note(`载荷长度 ${before} → ${bytes.length} 字节${before !== bytes.length ? '（长度已变化，请确认内部相对偏移）' : ''}`);
+            note(
+                before !== bytes.length ? 'ext.payload.lengthChanged' : 'ext.payload.length',
+                { from: before, to: bytes.length }
+            );
         }
     }
 
@@ -388,7 +411,7 @@
         const logs = result.logs = result.logs || [];
 
         if (!options || options.mode !== 'item') {
-            logs.push('扩展：未启用「替换道具」模式，道具改名已跳过');
+            extLog(logs, 'ext.log.nameModeOff');
             return result;
         }
         const mapping = patcher && patcher.mapping;
@@ -401,32 +424,32 @@
             tre3 = false;
         }
         if (tre3) {
-            logs.push('扩展：TRE3 布局的道具名走独立指针，暂不支持改名');
+            extLog(logs, 'ext.log.nameTre3');
             return result;
         }
 
         const { bytes, missing } = encodePokeText(name);
         if (missing.length) {
-            logs.push('扩展：字库缺字「' + missing.join('') + '」，已忽略这些字符');
+            extLog(logs, 'ext.log.nameMissing', { chars: missing.join('') });
         }
         if (bytes.length + 1 > ITEM_NAME_SLOT) {
-            logs.push(`扩展：名称需 ${bytes.length + 1} 字节，超出 ${ITEM_NAME_SLOT} 字节槽位，改名已跳过`);
+            extLog(logs, 'ext.log.nameTooLong', { need: bytes.length + 1, slot: ITEM_NAME_SLOT });
             return result;
         }
 
         try {
             const table = mapping.get('gItems');
             const id = Number(options.replaceItemId);
-            if (!Number.isInteger(id) || id <= 0) throw new Error('替换道具 ID 无效');
+            if (!Number.isInteger(id) || id <= 0) throw new Error(t('ext.err.badItemId'));
             const at = table + ITEM_ENTRY_SIZE * id;
             const slot = new Uint8Array(ITEM_NAME_SLOT).fill(0xff);
             slot.set(bytes);
             result.buffer.writeBytes(at, slot);
-            logs.push(`扩展：道具 #${id} 名称已改为「${name}」（${bytes.length + 1}/${ITEM_NAME_SLOT} 字节）`);
-            state.hits.push(`道具名称 → 「${name}」`);
+            extLog(logs, 'ext.log.nameDone', { id, name, used: bytes.length + 1, slot: ITEM_NAME_SLOT });
+            note('ext.hit.itemName', { name });
             render();
         } catch (error) {
-            logs.push('扩展：道具改名失败 ' + error.message);
+            extLog(logs, 'ext.log.nameFail', { error: error.message });
         }
         return result;
     }
@@ -439,7 +462,7 @@
         const logs = result.logs = result.logs || [];
 
         if (!options || options.mode !== 'item') {
-            logs.push('扩展：未启用「替换道具」模式，道具介绍已跳过');
+            extLog(logs, 'ext.log.descModeOff');
             return result;
         }
         const mapping = patcher && patcher.mapping;
@@ -452,28 +475,28 @@
             tre3 = false;
         }
         if (tre3) {
-            logs.push('扩展：TRE3 布局暂不支持改写道具介绍');
+            extLog(logs, 'ext.log.descTre3');
             return result;
         }
 
         const { bytes: encoded, missing } = encodePokeText(text);
         if (missing.length) {
-            logs.push('扩展：字库缺字「' + missing.join('') + '」，已忽略这些字符');
+            extLog(logs, 'ext.log.nameMissing', { chars: missing.join('') });
         }
         if (!encoded.length) {
-            logs.push('扩展：道具介绍编码后为空，已跳过');
+            extLog(logs, 'ext.log.descEmpty');
             return result;
         }
 
         try {
             const table = mapping.get('gItems');
             const id = Number(options.replaceItemId);
-            if (!Number.isInteger(id) || id <= 0) throw new Error('替换道具 ID 无效');
+            if (!Number.isInteger(id) || id <= 0) throw new Error(t('ext.err.badItemId'));
             const at = table + ITEM_ENTRY_SIZE * id;
             const rom = result.buffer;
 
             const pointer = rom.readPointer(at + ITEM_DESC_PTR);
-            if (!pointer || pointer <= 0) throw new Error('该道具没有有效的介绍指针');
+            if (!pointer || pointer <= 0) throw new Error(t('ext.err.noDescPointer'));
             const descAt = pointer >>> 0;
 
             let capacity = 0;
@@ -483,8 +506,8 @@
                 const slot = new Uint8Array(capacity + 1).fill(0xff);
                 slot.set(encoded);
                 rom.writeBytes(descAt, slot);
-                logs.push(`扩展：道具 #${id} 介绍已原地改写（${encoded.length + 1}/${capacity + 1} 字节）`);
-                state.hits.push(`道具介绍 → 「${text}」（原地改写）`);
+                extLog(logs, 'ext.log.descInPlace', { id, used: encoded.length + 1, capacity: capacity + 1 });
+                note('ext.hit.descInPlace', { text });
             } else {
                 const need = encoded.length + 1;
                 // 只在载荷之后找空区：载荷本身就被放在一段连续 FF 里，
@@ -498,18 +521,22 @@
                 const start = (Number(result.spaceOffset) || 0) + payloadLen + 0x80;
                 const space = start > 0x80 ? rom.findFree(need, start) : -1;
                 if (!space || space < start) {
-                    throw new Error(`原介绍只有 ${capacity + 1} 字节，载荷之后也没有 ${need} 字节空区，请缩短到约 ${Math.floor(capacity / 2)} 个汉字`);
+                    throw new Error(t('ext.err.descNoSpace', {
+                        capacity: capacity + 1,
+                        need,
+                        chars: Math.floor(capacity / 2)
+                    }));
                 }
                 const slot = new Uint8Array(need).fill(0xff);
                 slot.set(encoded);
                 rom.writeBytes(space, slot);
                 rom.writePointer(at + ITEM_DESC_PTR, space);
-                logs.push(`扩展：道具 #${id} 介绍已写入空区 0x${space.toString(16)} 并改指针（${need} 字节）`);
-                state.hits.push(`道具介绍 → 「${text}」（新开 ${need} 字节）`);
+                extLog(logs, 'ext.log.descMoved', { id, offset: space.toString(16), bytes: need });
+                note('ext.hit.descMoved', { text, bytes: need });
             }
             render();
         } catch (error) {
-            logs.push('扩展：道具介绍改写失败 ' + error.message);
+            extLog(logs, 'ext.log.descFail', { error: error.message });
         }
         return result;
     }
@@ -545,22 +572,34 @@
                         count++;
                         from = found + Math.max(needle.length, 1);
                     }
-                    applied.push(`搜索替换 ${count} 处${patch.note ? '：' + patch.note : ''}`);
+                    applied.push({
+                        key: patch.note ? 'ext.post.searchNote' : 'ext.post.search',
+                        values: patch.note ? { count, note: patch.note } : { count }
+                    });
                 } else {
                     const at = parseOffset(patch.offset);
                     const chunk = hexToBytes(patch.bytes);
-                    if (at + chunk.length > bytes.length) throw new Error('越界');
+                    if (at + chunk.length > bytes.length) throw new Error(t('ext.err.outOfRangeShort'));
                     bytes.set(chunk, at);
-                    applied.push(`@0x${at.toString(16)} 写入 ${chunk.length} 字节${patch.note ? '：' + patch.note : ''}`);
+                    applied.push({
+                        key: patch.note ? 'ext.post.writeNote' : 'ext.post.write',
+                        values: patch.note
+                            ? { offset: at.toString(16), bytes: chunk.length, note: patch.note }
+                            : { offset: at.toString(16), bytes: chunk.length }
+                    });
                 }
             } catch (error) {
-                applied.push(`跳过一条（${error.message}）`);
+                applied.push({ key: 'ext.post.skip', values: { error: error.message } });
             }
         }
 
         if (applied.length) {
-            result.logs = (result.logs || []).concat(applied.map(text => '扩展：' + text));
-            state.hits = state.hits.concat(applied.map(text => '生成后 · ' + text));
+            result.logs = (result.logs || []).concat(
+                applied.map(hit => t('ext.log.prefix') + t(hit.key, hit.values))
+            );
+            state.hits = state.hits.concat(
+                applied.map(hit => ({ key: hit.key, values: hit.values, prefix: 'ext.log.hitPrefix' }))
+            );
             render();
         }
         return result;
@@ -595,14 +634,14 @@
 
     function exportPayload() {
         const entry = currentEntry();
-        if (!entry) return alert('请先载入一个 ROM，再导出载荷。');
+        if (!entry) return alert(t('ext.alertLoadPayload'));
         const bytes = b64ToBytes(entry.data.__pristine || entry.data.binary);
         api.downloadBytes(bytes, `${entry.project}-${entry.locale}-cheater.bin`);
     }
 
     function exportInfo() {
         const entry = currentEntry();
-        if (!entry) return alert('请先载入一个 ROM，再导出符号表。');
+        if (!entry) return alert(t('ext.alertLoadSymbols'));
         const rows = Object.entries(entry.data.info || {}).map(([name, value]) => ({
             name,
             reference: '0x' + ((value.reference >>> 0) || 0).toString(16).padStart(8, '0'),
@@ -626,13 +665,13 @@
         const project = entry ? entry.project : 'EMERALD';
         const locale = entry ? entry.locale : 'zh';
         const template = {
-            _说明: 'payloadPatches 改内置修改器自身字节，长度必须保持不变；postPatches 改最终 ROM。',
+            _note: t('ext.template.doc'),
             overrides: { [`${project}/${locale}`]: '' },
             payloadPatches: [
-                { project, locale, offset: '0x0000', bytes: '0000', note: '示例：原地改两字节' }
+                { project, locale, offset: '0x0000', bytes: '0000', note: t('ext.template.patchNote') }
             ],
             postPatches: [
-                { project: '*', search: '1e ff 2f e1', replace: '1e ff 2f e1', note: '示例：搜索替换' }
+                { project: '*', search: '1e ff 2f e1', replace: '1e ff 2f e1', note: t('ext.template.postNote') }
             ]
         };
         api.downloadBytes(
@@ -644,6 +683,7 @@
     /* ---------- 界面 ---------- */
 
     let panel;
+    let warnBar = null;
 
     function render() {
         if (!panel) return;
@@ -652,27 +692,29 @@
 
         // 只在确实有内容时出现：配置读取失败，或启用了补丁 / 水印
         const bits = [];
-        let prefix = '配置：';
+        let prefix = t('ext.statusPrefix');
         if (!state.loaded) {
-            bits.push('未读取到 ext/config.json，使用默认设置' + (state.configError ? '（' + state.configError + '）' : ''));
+            bits.push(state.configError
+                ? t('ext.statusConfigMissingReason', { error: state.configError })
+                : t('ext.statusConfigMissing'));
             prefix = '';
         }
         const patchCount = (state.config.payloadPatches || []).length;
         const postCount = (state.config.postPatches || []).length;
         const overrideCount = Object.keys(state.config.overrides || {}).filter(k => state.config.overrides[k]).length;
-        if (overrideCount) bits.push(`载荷替换 ${overrideCount} 项`);
-        if (patchCount) bits.push(`载荷补丁 ${patchCount} 条`);
-        if (postCount) bits.push(`生成后补丁 ${postCount} 条`);
+        if (overrideCount) bits.push(t('ext.statusOverrides', { count: overrideCount }));
+        if (patchCount) bits.push(t('ext.statusPayloadPatches', { count: patchCount }));
+        if (postCount) bits.push(t('ext.statusPostPatches', { count: postCount }));
 
         const wm = state.config.watermark || {};
-        if (wm.authorText) bits.push(`署名「${wm.authorText}」`);
-        else if (wm.removeAuthor) bits.push('移除署名');
-        if (wm.removeVersion) bits.push('移除版本号');
+        if (wm.authorText) bits.push(t('ext.statusAuthor', { name: wm.authorText }));
+        else if (wm.removeAuthor) bits.push(t('ext.statusRemoveAuthor'));
+        if (wm.removeVersion) bits.push(t('ext.statusRemoveVersion'));
 
         status.textContent = prefix + bits.join(' · ');
         status.hidden = bits.length === 0;
 
-        hits.textContent = state.hits.length ? state.hits.join('\n') : '本次尚未应用任何扩展修改。';
+        hits.textContent = state.hits.length ? state.hits.map(hitText).join('\n') : t('ext.hitsEmpty');
 
         updateExtState();
     }
@@ -704,7 +746,7 @@
             return;
         }
         hint.hidden = !ready;
-        hint.textContent = ready ? '启动方式为「替换菜单“退出”」，切换为「替换道具」后可设置。' : '';
+        hint.textContent = ready ? t('ext.hintMenuMode') : '';
     }
 
     function buildPanel() {
@@ -715,42 +757,45 @@
         card.setAttribute('aria-disabled', 'true');
         card.innerHTML = [
             '<div class="section-heading">',
-            '  <h2>自定义设置</h2>',
+            '  <h2 data-i18n="ext.title">自定义设置</h2>',
             '</div>',
             '<p class="ext-hint" data-ext="hint" hidden></p>',
             '<p class="ext-status" data-ext="status" hidden></p>',
             '<div class="ext-form">',
             '  <div class="ext-panel ext-fields">',
             '    <div class="ext-row">',
-            '      <label for="ext-item-name">自定义道具名称</label>',
-            '      <input id="ext-item-name" type="text" maxlength="13" placeholder="留空则沿用原名称，最多 6 个汉字或 13 个字母" spellcheck="false">',
+            '      <label for="ext-item-name" data-i18n="ext.itemName">自定义道具名称</label>',
+            '      <input id="ext-item-name" type="text" maxlength="13" placeholder="留空则沿用原名称，最多 6 个汉字或 13 个字母" data-i18n-placeholder="ext.itemNamePlaceholder" spellcheck="false">',
             '      <small data-ext="nameHint" hidden></small>',
             '    </div>',
             '    <div class="ext-row">',
-            '      <label for="ext-item-desc">自定义道具介绍</label>',
-            '      <input id="ext-item-desc" type="text" maxlength="120" placeholder="留空沿用原介绍 · 超长写入空区并改指针" spellcheck="false">',
+            '      <label for="ext-item-desc" data-i18n="ext.itemDesc">自定义道具介绍</label>',
+            '      <input id="ext-item-desc" type="text" maxlength="120" placeholder="留空沿用原介绍 · 超长写入空区并改指针" data-i18n-placeholder="ext.itemDescPlaceholder" spellcheck="false">',
             '      <small data-ext="descHint" hidden></small>',
             '    </div>',
             '  </div>',
             '  <div class="ext-bottom">',
             '    <div class="ext-panel ext-wm">',
-            '      <label class="ext-check"><input type="checkbox" id="ext-wm-author"> 自定义署名</label>',
-            '      <input id="ext-wm-name" type="text" maxlength="2" placeholder="最多 2 个汉字，留空则无署名" spellcheck="false">',
-            '      <label class="ext-check"><input type="checkbox" id="ext-wm-version"> 移除右上角版本号</label>',
+            '      <label class="ext-check"><input type="checkbox" id="ext-wm-author"><span data-i18n="ext.wmAuthor">自定义署名</span></label>',
+            '      <input id="ext-wm-name" type="text" maxlength="2" placeholder="最多 2 个汉字，留空则无署名" data-i18n-placeholder="ext.wmNamePlaceholder" spellcheck="false">',
+            '      <label class="ext-check"><input type="checkbox" id="ext-wm-version"><span data-i18n="ext.wmVersion">移除右上角版本号</span></label>',
             '    </div>',
             '    <div class="ext-panel ext-tools">',
-            '      <button type="button" class="ext-btn" data-ext="payload">导出载荷 .bin</button>',
-            '      <button type="button" class="ext-btn" data-ext="info">导出符号表 .json</button>',
-            '      <button type="button" class="ext-btn" data-ext="template">导出配置模板</button>',
-            '      <button type="button" class="ext-btn ext-btn-ghost" data-ext="reload">重载 config.json</button>',
+            '      <button type="button" class="ext-btn" data-ext="payload" data-i18n="ext.exportPayload">导出载荷 .bin</button>',
+            '      <button type="button" class="ext-btn" data-ext="info" data-i18n="ext.exportInfo">导出符号表 .json</button>',
+            '      <button type="button" class="ext-btn" data-ext="template" data-i18n="ext.exportTemplate">导出配置模板</button>',
+            '      <button type="button" class="ext-btn ext-btn-ghost" data-ext="reload" data-i18n="ext.reloadConfig">重载 config.json</button>',
             '    </div>',
             '  </div>',
             '</div>',
             '<details class="ext-details">',
-            '  <summary>本次应用的扩展修改</summary>',
+            '  <summary data-i18n="ext.details">本次应用的扩展修改</summary>',
             '  <pre class="ext-hits" data-ext="hits">本次尚未应用任何扩展修改。</pre>',
             '</details>'
         ].join('\n');
+
+        // 骨架里写的是中文原文，英文环境要立刻盖掉
+        api.i18n.apply(card);
 
         // 第二行左列：与「处理信息」并排
         const grid = document.getElementById('custom-grid');
@@ -867,7 +912,7 @@
             const info = describeName(text);
             if (info.missing.length) {
                 hint.hidden = false;
-                hint.textContent = `字库里没有「${info.missing.join('')}」`;
+                hint.textContent = t('ext.missingChars', { chars: info.missing.join('') });
                 hint.className = 'is-bad';
                 if (input) input.classList.add('is-bad');
                 return;
@@ -890,7 +935,7 @@
             const { missing } = encodePokeText(text);
             if (missing.length) {
                 hint.hidden = false;
-                hint.textContent = `字库里没有「${missing.join('')}」，这些字会被跳过`;
+                hint.textContent = t('ext.missingCharsSkipped', { chars: missing.join('') });
                 hint.className = 'is-bad';
                 if (input) input.classList.add('is-bad');
                 return;
@@ -904,11 +949,23 @@
 
     function warnFileProtocol() {
         if (location.protocol !== 'file:') return;
-        const bar = document.createElement('div');
-        bar.className = 'ext-warn';
-        bar.textContent = '当前以 file:// 打开，浏览器会拦截数据文件读取。请改用「启动.bat」通过本地服务访问。';
-        document.body.insertBefore(bar, document.body.firstChild);
+        warnBar = document.createElement('div');
+        warnBar.className = 'ext-warn';
+        warnBar.textContent = t('ext.warnFileProtocol');
+        document.body.insertBefore(warnBar, document.body.firstChild);
     }
+
+    /* 语言切换时 i18n 的 apply(document) 已经刷过带 data-i18n 的元素，
+     * 这里补上运行期生成、没有属性可依赖的那几处。 */
+    function onLanguageChange() {
+        if (warnBar) warnBar.textContent = t('ext.warnFileProtocol');
+        updateNameHint();
+        updateDescHint();
+        updateExtState();
+        render();
+    }
+
+    document.addEventListener('cheater:languagechange', onLanguageChange);
 
     window.CheaterExt = {
         version: VERSION,
