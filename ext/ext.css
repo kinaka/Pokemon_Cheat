@@ -1,0 +1,272 @@
+/* ===== 自定义设置卡片 ===== */
+
+.ext-card {
+    position: relative;
+    container-type: inline-size;
+}
+
+/* 与「未载入 ROM 时的补丁设置」一致的禁用表现 */
+.ext-card.is-disabled {
+    opacity: 0.55;
+    pointer-events: none;
+    user-select: none;
+}
+
+.ext-status {
+    margin: 0 0 14px;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.ext-hint {
+    margin: 0 0 14px;
+    color: var(--ink-soft);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.55;
+}
+
+/* ---- 表单区 ---- */
+
+.ext-form {
+    display: grid;
+    gap: 14px;
+}
+
+.ext-panel {
+    display: grid;
+    gap: 10px;
+    padding: 15px 16px;
+    border: 1px solid var(--line-soft, #eaeff7);
+    border-radius: 14px;
+    background: #fafcff;
+}
+
+/* 名称 + 介绍：同一块底，左右并排 */
+.ext-fields {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 14px 18px;
+}
+
+.ext-row {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ext-row > label {
+    color: var(--ink-soft);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.ext-row input {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    font-size: 13.5px;
+}
+
+/* 平时隐藏，只有字库缺字时才出现，不占位 */
+.ext-row small {
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.5;
+}
+
+.ext-row small.is-bad { color: var(--red); }
+
+.ext-row input.is-bad {
+    border-color: var(--red);
+    box-shadow: 0 0 0 3px rgba(217, 45, 32, 0.10);
+}
+
+/* 两个占位文案都偏长，字号降半级才不会在 300px 宽的输入框里被截掉尾巴 */
+.ext-row input::placeholder {
+    font-size: 12.5px;
+}
+
+/* ---- 水印 + 工具 ---- */
+
+.ext-bottom {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.ext-bottom > .ext-panel {
+    flex: 1 1 280px;
+    min-width: 0;
+}
+
+.ext-wm {
+    display: grid;
+    gap: 9px;
+    justify-items: start;
+}
+
+.ext-wm #ext-wm-name {
+    width: 260px;
+    max-width: 100%;
+    min-height: 38px;
+    font-size: 13px;
+}
+
+.ext-wm #ext-wm-name.is-bad {
+    border-color: var(--red);
+    box-shadow: 0 0 0 3px rgba(217, 45, 32, 0.10);
+}
+
+.ext-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.ext-check input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    min-height: 16px;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--blue);
+    cursor: pointer;
+}
+
+/* 导出按钮占住原先「替换署名」输入框的位置 */
+.ext-tools {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-content: center;
+}
+
+.ext-bottom > .ext-tools {
+    flex: 0 1 300px;
+}
+
+.ext-btn {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--line-strong, #cdd7e6);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: 150ms ease;
+}
+
+.ext-btn:hover {
+    border-color: var(--blue);
+    background: var(--blue-soft, #eff5ff);
+    color: var(--blue-dark);
+}
+
+.ext-btn-ghost {
+    border-style: dashed;
+    background: transparent;
+    color: var(--muted);
+}
+
+.ext-btn-ghost:hover { color: var(--blue); }
+
+/* ---- 命中详情 ---- */
+
+.ext-details {
+    margin-top: 16px;
+    padding-top: 13px;
+    border-top: 1px solid var(--line-soft, #eaeff7);
+}
+
+.ext-details summary {
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    list-style: none;
+}
+
+.ext-details summary::-webkit-details-marker { display: none; }
+
+.ext-details summary::before {
+    content: "▸";
+    margin-right: 7px;
+    color: var(--blue);
+}
+
+.ext-details[open] summary::before { content: "▾"; }
+
+.ext-hits {
+    margin: 10px 0 0;
+    padding: 12px 14px;
+    max-height: 240px;
+    overflow: auto;
+    border: 1px solid var(--line-soft, #eaeff7);
+    border-radius: 10px;
+    background: #f8fafd;
+    color: var(--ink-soft);
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Cascadia Mono", monospace;
+    font-size: 11.5px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+/* ---- file:// 警告 ---- */
+
+.ext-warn {
+    padding: 12px 18px;
+    border-bottom: 1px solid #f0c48a;
+    background: #fff4e5;
+    color: #8a4b00;
+    font-size: 13px;
+    text-align: center;
+}
+
+/* ---- 响应式 ---- */
+
+/* 按卡片自身宽度判断：窄到放不下两栏时改为上下排 */
+@container (max-width: 640px) {
+    .ext-fields { grid-template-columns: 1fr; }
+
+    .ext-bottom {
+        flex-direction: column;
+        /* 列方向 + wrap 会在定高容器里把第二项挤到右侧新列，必须关掉 */
+        flex-wrap: nowrap;
+        align-items: stretch;
+    }
+
+    .ext-bottom > .ext-panel {
+        /* 列方向下 flex-basis 表示高度，必须回到 auto，否则面板被撑高 */
+        flex: 0 0 auto;
+    }
+
+    .ext-bottom > .ext-tools {
+        flex: 0 0 auto;
+    }
+}
+
+@container (max-width: 320px) {
+    .ext-tools { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 620px) {
+    .ext-wm #ext-wm-name { width: 100%; }
+}
+
+@media (max-width: 560px) {
+    .ext-card { border-radius: 17px; }
+    .ext-panel { padding: 13px 14px; }
+    .ext-tools { grid-template-columns: 1fr 1fr; }
+}
