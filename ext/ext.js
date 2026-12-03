@@ -23,6 +23,8 @@
     const state = {
         config: { overrides: {}, payloadPatches: [], postPatches: [], watermark: {} },
         loaded: false,
+        // config.json 是异步读的：读完之前不能报「读不到」，否则首屏会闪一条假错误
+        loadTried: false,
         last: null,
         hits: [],
         itemName: '',
@@ -318,6 +320,7 @@
             state.config = { overrides: {}, payloadPatches: [], postPatches: [], watermark: {} };
             state.configError = error.message;
         }
+        state.loadTried = true;
         syncWatermarkUi();
         render();
     }
@@ -693,7 +696,7 @@
         // 只在确实有内容时出现：配置读取失败，或启用了补丁 / 水印
         const bits = [];
         let prefix = t('ext.statusPrefix');
-        if (!state.loaded) {
+        if (!state.loaded && state.loadTried) {
             bits.push(state.configError
                 ? t('ext.statusConfigMissingReason', { error: state.configError })
                 : t('ext.statusConfigMissing'));
