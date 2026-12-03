@@ -1,0 +1,50 @@
+{
+  "_readme": [
+    "把这个文件复制成 config.json 生效（或直接改 config.json）。",
+    "overrides      : 用外部 .bin 整体替换内置载荷，路径相对本页面。",
+    "payloadPatches : 原地改载荷字节，长度必须不变。offset 是载荷内相对偏移。",
+    "postPatches    : 改最终 ROM。offset 定点写，或 search/replace 搜索替换。",
+    "watermark      : 页眉水印。removeAuthor 去掉左上角署名，removeVersion 去掉右上角版本号，",
+    "                 authorText 填 1-2 个汉字则替换署名（优先于 removeAuthor）。",
+    "project 填 * 表示所有版本，locale 可省略。"
+  ],
+  "overrides": {
+    "EMERALD/zh": "",
+    "FIRE_RED/en": ""
+  },
+  "payloadPatches": [
+    {
+      "project": "EMERALD",
+      "locale": "zh",
+      "offset": "0x5484",
+      "bytes": "fc010411 2f0194ff",
+      "note": "菜单文字：颜色码 + 两个汉字 + FF 结束符，共 8 字节，改字时长度必须一致"
+    },
+    {
+      "project": "EMERALD",
+      "locale": "en",
+      "offset": "0x4F58",
+      "bytes": "fc0104 bd c2 bf bb ce ff",
+      "note": "英文版菜单文字 CHEAT，5 个字母各占 1 字节"
+    }
+  ],
+  "watermark": {
+    "removeAuthor": true,
+    "removeVersion": false,
+    "authorText": ""
+  },
+  "postPatches": [
+    {
+      "project": "*",
+      "offset": "0x1234",
+      "bytes": "11223344",
+      "note": "示例：在最终 ROM 的 0x1234 写 4 字节"
+    },
+    {
+      "project": "*",
+      "search": "aabbccdd",
+      "replace": "eeff",
+      "note": "示例：全文搜索并替换，长度可以不同"
+    }
+  ]
+}
