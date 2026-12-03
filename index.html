@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN" class="i18n-pending">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>内置修改器补丁机</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="ext/ext.css">
+    <link rel="icon" href="data:,">
+    <noscript><style>.i18n-pending body { visibility: visible; }</style></noscript>
+</head>
+<body>
+<main class="page-shell">
+    <header class="hero">
+        <div class="hero-main">
+            <h1><span class="hero-title" data-i18n="hero.title">内置修改器补丁机</span><span class="version">v 0.52</span></h1>
+            <p class="hero-copy" data-i18n="hero.copy">ROM 只在当前浏览器中处理，不会上传。</p>
+            <p class="compatibility-updated">
+                <span data-i18n="compatibility.updated">兼容库更新于：</span>
+                <time id="compatibility-updated-at">--</time>
+            </p>
+        </div>
+        <label class="language-picker">
+            <span data-i18n="language.label">界面语言</span>
+            <select id="language-select" data-i18n-aria-label="language.label">
+                <option value="zh">中文</option>
+                <option value="en">English</option>
+            </select>
+        </label>
+    </header>
+
+    <section class="card file-card">
+        <label class="file-picker" for="rom-file">
+            <span class="file-picker-title" data-i18n="file.choose">选择 GBA 文件</span>
+        </label>
+        <input id="rom-file" type="file" accept=".gba,application/octet-stream">
+        <div id="rom-summary" class="rom-summary" aria-live="polite">
+            <span class="status-dot"></span>
+            <span data-i18n="rom.empty">尚未载入 ROM</span>
+        </div>
+    </section>
+
+    <div class="work-grid">
+        <div id="editor" class="editor-block is-disabled" aria-disabled="true">
+            <div class="card settings-card">
+                <div class="section-heading">
+                    <h2 data-i18n="settings.title">补丁设置</h2>
+                </div>
+
+                <div class="field-grid">
+                    <label class="field field-wide">
+                        <span data-i18n="settings.mode">启动方式</span>
+                        <select id="mode">
+                            <option value="menu" data-i18n="settings.modeMenu">替换菜单“退出”</option>
+                            <option value="item" data-i18n="settings.modeItem">替换道具</option>
+                        </select>
+                    </label>
+
+                    <div id="item-settings" class="subpanel field-wide" hidden>
+                        <label id="pc-item-field" class="field">
+                            <span data-i18n="settings.pcItem">玩家电脑初始道具</span>
+                            <select id="pc-item"></select>
+                        </label>
+                        <label id="pc-item-count-field" class="field">
+                            <span data-i18n="settings.initialCount">初始数量 (十进制)</span>
+                            <input id="pc-item-count" type="number" min="0" max="99" value="1" inputmode="numeric">
+                        </label>
+                        <div class="field">
+                            <label for="replace-item" data-i18n="settings.replaceItem">替换道具</label>
+                            <select id="replace-item"></select>
+                            <label class="checkbox-field">
+                                <span data-i18n="settings.keyItem">重要道具</span>
+                                <input id="key-item" type="checkbox">
+                            </label>
+                        </div>
+                    </div>
+
+                    <label class="field">
+                        <span data-i18n="settings.monCount">精灵数量 (十进制)</span>
+                        <input id="mon-count" type="number" min="0" max="65535" value="0" inputmode="numeric">
+                        <small data-i18n="settings.autoCount">0 表示由内置修改器自动判断</small>
+                    </label>
+                    <label class="field">
+                        <span data-i18n="settings.moveCount">技能数量 (十进制)</span>
+                        <input id="move-count" type="number" min="0" max="65535" value="0" inputmode="numeric">
+                        <small data-i18n="settings.autoCount">0 表示由内置修改器自动判断</small>
+                    </label>
+                    <label class="field">
+                        <span data-i18n="settings.itemCount">道具数量 (十进制)</span>
+                        <input id="item-count" type="number" min="0" max="65535" value="0" inputmode="numeric">
+                        <small data-i18n="settings.autoCount">0 表示由内置修改器自动判断</small>
+                    </label>
+                    <label class="field">
+                        <span data-i18n="settings.space">空位地址 (十六进制)</span>
+                        <input id="space-offset" type="text" placeholder="自动查找" data-i18n-placeholder="settings.spacePlaceholder" spellcheck="false">
+                        <small data-i18n="settings.spaceHelp">留空则依次查找 FF、00 空位</small>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <aside class="card output-card">
+            <div class="section-heading">
+                <h2 data-i18n="output.title">生成文件</h2>
+            </div>
+            <p class="output-help" data-i18n="output.help">每次生成都会从原始 ROM 重新计算，不会叠加上一次的修改。</p>
+            <p id="generation-status" role="status" hidden></p>
+            <div class="output-actions">
+                <button id="download-gba" class="primary-button" type="button" data-i18n="output.gba">下载修改后的 GBA</button>
+                <button id="download-ups" class="secondary-button" type="button" data-i18n="output.ups">下载 UPS 补丁</button>
+                <button id="download-ips" class="secondary-button" type="button" data-i18n="output.ips">下载 IPS 补丁</button>
+            </div>
+            <p class="ips-note" data-i18n="output.ipsNote">IPS 只能记录 0xFFFFFF 以内的修改地址，超出时请使用 UPS。</p>
+        </aside>
+    </div>
+
+    <div class="work-grid" id="custom-grid">
+        <section class="card log-card">
+            <div class="section-heading">
+                <h2 data-i18n="log.title">处理信息</h2>
+                <button id="clear-log" class="text-button" type="button" data-i18n="log.clear">清空</button>
+            </div>
+            <ol id="log" class="log-list" aria-live="polite">
+                <li class="muted" data-i18n="log.waiting">等待载入 ROM。</li>
+            </ol>
+        </section>
+    </div>
+
+</main>
+
+<div id="drop-overlay" class="drop-overlay" hidden>
+    <div class="drop-overlay-panel">
+        <strong data-i18n="drop.title">释放以载入 ROM</strong>
+        <span data-i18n="drop.help">可在页面任意位置拖入 GBA 文件</span>
+    </div>
+</div>
+
+<script src="js/i18n.js?v2026120303"></script>
+<script src="js/data-loader.js?v2026120303"></script>
+<script src="js/rom.js?v2026120303"></script>
+<script src="js/patch-formats.js?v2026120303"></script>
+<script src="js/cheater.js?v2026120303"></script>
+<script src="js/app.js?v2026120303"></script>
+<script src="ext/ext.js?v4"></script>
+</body>
+</html>
